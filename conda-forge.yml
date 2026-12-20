@@ -8,4 +8,4 @@ github:
   tooling_branch_name: main
 bot:
   automerge: true
-  inspection: update-grayskull
+  inspection: update
