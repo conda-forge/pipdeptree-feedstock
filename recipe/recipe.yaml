@@ -1,46 +1,83 @@
 context:
-  name: pipdeptree
-  version: "3.1.1"
+  version: "4.2.23"
 
 package:
-  name: ${{ name|lower }}
+  name: pipdeptree
   version: ${{ version }}
 
 source:
-  url: https://pypi.org/packages/source/${{ name[0] }}/${{ name }}/pipdeptree-${{ version }}.tar.gz
-  sha256: a986376399e52c9ec7515ef69df7a2dbda0bae0be1cec90dcae23a4ba6262c89
+  url: https://files.pythonhosted.org/packages/source/p/pipdeptree/pipdeptree-${{ version }}.tar.gz
+  sha256: a201a27c3f9e763b68a5b7f6875747c95183fdca4d0d14fc4cdf61067993270c
 
 build:
-  noarch: python
-  script: ${{ PYTHON }} -m pip install . -vv --no-deps --no-build-isolation
   number: 0
+  script:
+    # Make pyo3 build against the host Python, not the first one on PATH.
+    - if: unix
+      then: export PYO3_PYTHON="$PYTHON"
+      else: set "PYO3_PYTHON=%PYTHON%"
+    - cargo-bundle-licenses --format yaml --output THIRDPARTY.yml
+    - ${{ PYTHON }} -m pip install . -vv
   python:
     entry_points:
-      - pipdeptree = pipdeptree.__main__:main
+      - pipdeptree = pipdeptree._runner:main
 
 requirements:
+  build:
+    - ${{ compiler('c') }}
+    - ${{ stdlib('c') }}
+    - ${{ compiler('rust') }}
+    - cargo-bundle-licenses
+    - meson >=1.12.1
+    - ninja >=1.13.2
+    - if: build_platform != target_platform
+      then:
+        - python
+        - cross-python_${{ target_platform }}
   host:
-    - python ${{ python_min }}.*
-    - hatch-vcs >=0.4
-    - hatchling >=1.18
+    - python
     - pip
+    - python-sbom-backend >=0.1
+    - python-sbom >=0.6
+    - meson-python >=0.22.1
   run:
-    - packaging >=26
-    - python >=${{ python_min }}
-    - tomli >=2
+    - python
+    - nab >=0.0.33
+    - nab-index >=0.0.19
+    - nab-project >=0.0.33
+
 tests:
   - python:
       imports:
         - pipdeptree
-      python_version: ${{ python_min }}.*
+      pip_check: true
   - script:
       - pipdeptree --help
+      - pipdeptree --version
+  - requirements:
+      run:
+        - pytest >=9.1.1
+        - pytest-mock >=3.15
+        - graphviz
+    files:
+      source:
+        - tests/
+        - tools/
+        - pyproject.toml
+        - src/pipdeptree/__main__.py
+    script:
+      # test_build_version.py checks how the source build resolves its version
+      # by compiling the Rust crate with cargo and meson in temporary git repos;
+      # it tests upstream's build tooling, not the installed package.
+      - python -m pytest -vv tests --ignore=tests/test_build_version.py
 
 about:
-  homepage: http://github.com/naiquevin/pipdeptree
+  homepage: https://github.com/tox-dev/pipdeptree
   license: MIT
-  license_file: LICENSE
-  summary: Displays installed python packages in form of a dependency tree.
+  license_file:
+    - LICENSE
+    - THIRDPARTY.yml
+  summary: Command line utility to show dependency tree of packages.
   description: |
     pipdeptree is a command line utility for displaying the
     installed python packages in form of a dependency tree. It works for packages
@@ -50,8 +87,8 @@ about:
     be tedious to resolve conflicting dependencies because pip doesn't yet have
     true dependency resolution (more on this later). This utility tries to solve
     this problem.
-  documentation: https://github.com/naiquevin/pipdeptree
-  repository: http://github.com/naiquevin/pipdeptree
+  documentation: https://pipdeptree.readthedocs.io
+  repository: https://github.com/tox-dev/pipdeptree
 
 extra:
   recipe-maintainers:
